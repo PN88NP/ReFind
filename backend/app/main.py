@@ -1,13 +1,16 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.admin import router as admin_router
 from app.api.auth import router as auth_router
 from app.api.claims import router as claims_router
+from app.api.dashboard import router as dashboard_router
 from app.api.locations import router as locations_router
 from app.api.matches import router as matches_router
 from app.api.messages import router as messages_router
 from app.api.notifications import router as notifications_router
 from app.api.preferences import router as preferences_router
+from app.api.profile import router as profile_router
 from app.api.reports import router as reports_router
 from app.api.search import router as search_router
 from app.core.database import get_database
@@ -37,6 +40,9 @@ app.include_router(claims_router, prefix="/api/v1")
 app.include_router(notifications_router, prefix="/api/v1")
 app.include_router(messages_router, prefix="/api/v1")
 app.include_router(preferences_router, prefix="/api/v1")
+app.include_router(dashboard_router, prefix="/api/v1")
+app.include_router(admin_router, prefix="/api/v1")
+app.include_router(profile_router, prefix="/api/v1")
 
 
 @app.get("/")

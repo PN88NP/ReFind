@@ -2,11 +2,12 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from app.core.database import get_database
 from app.core.security import get_current_user
 from app.schemas.report import ReportCreate
+from app.services.claim_service import execute_rpc
 from app.services.report_service import REPORT_FIELDS, create_report
 from app.services.storage_service import get_signed_image_url
 
@@ -166,3 +167,18 @@ def report_images(report_id: UUID, user=Depends(get_current_user)):
         )
 
     return {"images": images}
+
+
+class ReportClose(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    reason: str = Field(default="Closed by report owner", min_length=3, max_length=500)
+
+
+@router.patch("/{report_id}/close")
+def close_report(report_id: UUID, data: ReportClose, user=Depends(get_current_user)):
+
+    return execute_rpc(
+        "close_item_report",
+        {"p_actor": str(user.id), "p_report": str(report_id), "p_reason": data.reason},
+    )
