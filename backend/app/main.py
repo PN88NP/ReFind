@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.auth import router as auth_router
+from app.api.claims import router as claims_router
 from app.api.locations import router as locations_router
 from app.api.matches import router as matches_router
 from app.api.reports import router as reports_router
@@ -29,6 +30,7 @@ app.include_router(reports_router, prefix="/api/v1")
 app.include_router(locations_router, prefix="/api/v1")
 app.include_router(matches_router, prefix="/api/v1")
 app.include_router(search_router, prefix="/api/v1")
+app.include_router(claims_router, prefix="/api/v1")
 
 
 @app.get("/")
