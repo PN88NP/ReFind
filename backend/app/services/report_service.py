@@ -4,6 +4,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from app.core.database import get_database
+from app.services.matching_service import find_matches
 from app.services.ml_service import extract_item_features, save_item_features
 from app.services.storage_service import (
     delete_report_image,
@@ -131,6 +132,21 @@ def create_report(user_id, report_data, upload=None):
 
         suggested_categories = []
 
+    matches = []
+
+    matching_status = "not_run"
+
+    if report["processing_status"] == "completed":
+        try:
+            matches = find_matches(report_id)
+
+            matching_status = "completed"
+
+        except Exception:
+            logger.exception("Automatic matching failed for %s", report_id)
+
+            matching_status = "failed"
+
     return {
         "id": report_id,
         "report_type": report["report_type"],
@@ -139,5 +155,7 @@ def create_report(user_id, report_data, upload=None):
         "status": report["status"],
         "processing_status": report["processing_status"],
         "suggested_categories": (suggested_categories),
+        "match_count": len(matches),
+        "matching_status": matching_status,
         "message": "Report created",
     }
