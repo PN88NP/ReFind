@@ -1,4 +1,3 @@
-import cv2
 import numpy as np
 from PIL import Image, ImageOps
 
@@ -14,6 +13,7 @@ def prepare_image(image: Image.Image, max_size=1024):
 
 
 def enhance_image(image: Image.Image):
+    import cv2
 
     image = prepare_image(image)
 
@@ -35,6 +35,7 @@ def enhance_image(image: Image.Image):
 
 
 def prepare_for_ocr(image: Image.Image):
+    import cv2
 
     image = prepare_image(image)
 

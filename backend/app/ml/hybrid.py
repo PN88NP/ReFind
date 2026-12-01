@@ -1,8 +1,8 @@
 import numpy as np
 
-from app.ml.color import color_similarity
+from app.core.config import settings
 from app.ml.context import category_similarity, date_similarity, location_similarity
-from app.ml.ocr import ocr_similarity
+
 from app.ml.similarity import cosine_similarity
 
 WEIGHTS = {
@@ -36,6 +36,11 @@ def embedding_similarity(vector_a, vector_b, minimum=0.0, maximum=1.0):
 
 def calculate_match(lost, found):
 
+    if settings.ML_MODE == "lite":
+        from app.ml.lite import color_similarity, hash_similarity
+    else:
+        from app.ml.color import color_similarity
+    from app.ml.ocr import ocr_similarity
     scores = {}
 
     scores["visual"] = embedding_similarity(
@@ -44,6 +49,9 @@ def calculate_match(lost, found):
         minimum=0.0,
         maximum=1.0,
     )
+
+    if settings.ML_MODE == "lite":
+        scores["visual"] = hash_similarity(lost.get("image_hash"), found.get("image_hash"))
 
     cross_scores = []
 
@@ -97,6 +105,9 @@ def calculate_match(lost, found):
     evidence_available = any(
         scores[key] is not None for key in ("visual", "cross_modal", "semantic")
     )
+
+    if settings.ML_MODE == "lite" and max(scores.get("visual") or 0, scores.get("semantic") or 0) < 0.25:
+        evidence_available = False
 
     if available_weight == 0 or not evidence_available:
         final_score = 0.0

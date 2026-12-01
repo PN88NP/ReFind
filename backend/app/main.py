@@ -1,3 +1,5 @@
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -22,9 +24,23 @@ app = FastAPI(
 )
 
 
+allowed_origins = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+production_origins = os.getenv("FRONTEND_URL", "")
+
+for origin in production_origins.split(","):
+    origin = origin.strip().rstrip("/")
+
+    if origin:
+        allowed_origins.append(origin)
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=allowed_origins,
     allow_credentials=False,
     allow_methods=["*"],
     allow_headers=["*"],

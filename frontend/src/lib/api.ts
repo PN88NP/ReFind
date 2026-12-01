@@ -5,9 +5,15 @@ import { supabase } from './supabase'
 export const api = axios.create({
   baseURL:
     import.meta.env.VITE_API_URL ||
-    'http://127.0.0.1:8000/api/v1',
+        'http://127.0.0.1:8000/api/v1',
 
-  timeout: 300_000,
+    headers: {
+          'ngrok-skip-browser-warning': 'true',
+        },
+
+    timeout: 300_000,
+
+
 })
 
 api.interceptors.request.use(async (config) => {

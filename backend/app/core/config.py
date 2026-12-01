@@ -9,6 +9,8 @@ load_dotenv(BASE_DIR / ".env")
 
 
 class Settings:
+    ML_MODE = os.getenv("ML_MODE", "full").lower()
+
     APP_NAME = os.getenv("APP_NAME", "ReFind")
 
     APP_ENV = os.getenv("APP_ENV", "development")

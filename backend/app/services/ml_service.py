@@ -3,7 +3,7 @@ from threading import Lock
 import numpy as np
 
 from app.core.database import get_database
-from app.ml.pipeline import process_item
+from app.core.config import settings
 
 ML_LOCK = Lock()
 
@@ -35,6 +35,11 @@ def extract_item_features(report, image=None):
     description = f"{report['title']}. {report['description']}"
 
     with ML_LOCK:
+        if settings.ML_MODE == "lite":
+            from app.ml.lite import extract
+            return extract(description, image)
+
+        from app.ml.pipeline import process_item
         features = process_item(
             description=description,
             image=image,
@@ -62,7 +67,7 @@ def save_item_features(report_id, features):
         "ocr_text": features.get("ocr_text", ""),
         "detections": features.get("detections", []),
         "suggested_categories": features.get("suggested_categories", []),
-        "model_version": "v1",
+        "model_version": "lite-v1" if settings.ML_MODE == "lite" else "v1",
     }
 
     data = to_serializable(data)

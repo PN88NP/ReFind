@@ -1,7 +1,6 @@
 import re
 from functools import lru_cache
 
-import easyocr
 import numpy as np
 from PIL import Image
 
@@ -10,6 +9,8 @@ from app.ml.preprocessing import prepare_image
 
 @lru_cache(maxsize=1)
 def get_ocr_reader():
+
+    import easyocr
 
     print("Loading EasyOCR...")
 

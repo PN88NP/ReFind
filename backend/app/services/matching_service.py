@@ -3,6 +3,7 @@ import json
 import numpy as np
 
 from app.core.database import get_database
+from app.core.config import settings
 from app.ml.hybrid import calculate_match
 from app.services.notification_service import notify_match
 
@@ -50,8 +51,17 @@ def get_report_features(report):
 
     features = response.data[0]
 
-    for key in ["image_embedding", "clip_text_embedding", "semantic_embedding"]:
-        features[key] = parse_embedding(features.get(key))
+    if settings.ML_MODE == "lite":
+        from app.ml.lite import text_vector
+        # Derive text features from source text, never compare full-model vectors.
+        features["semantic_embedding"] = text_vector(report["title"] + " " + report["description"])
+        features["image_embedding"] = None
+        features["clip_text_embedding"] = None
+    else:
+        for key in ["image_embedding", "clip_text_embedding", "semantic_embedding"]:
+            features[key] = parse_embedding(features.get(key))
+        if features.get("model_version") == "lite-v1":
+            return None
 
     location = None
 
