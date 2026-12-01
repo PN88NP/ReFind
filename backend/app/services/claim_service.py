@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from postgrest.exceptions import APIError
 
 from app.core.database import get_database
+from app.services.matching_service import evaluate_claim_pair
 
 logger = logging.getLogger(__name__)
 
@@ -98,14 +99,58 @@ def get_questions(report_id, user_id):
 
 def create_claim(user_id, data):
 
+    db = get_database()
+
+    found = (
+        db.table("reports").select("*").eq("id", str(data.report_id)).limit(1).execute()
+    ).data
+
+    lost = (
+        db.table("reports")
+        .select("*")
+        .eq("id", str(data.lost_report_id))
+        .limit(1)
+        .execute()
+    ).data
+
+    if not found or not lost:
+        raise HTTPException(status_code=404, detail="Report not found")
+
+    found = found[0]
+    lost = lost[0]
+
+    if found["report_type"] != "found":
+        raise HTTPException(status_code=400, detail="Claims must target a found item")
+
+    if lost["report_type"] != "lost":
+        raise HTTPException(status_code=400, detail="Select a valid lost report")
+
+    if lost["user_id"] != str(user_id):
+        raise HTTPException(
+            status_code=403, detail="You can only link your own lost report"
+        )
+
+    if lost["status"] not in ACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=409, detail="The lost report is no longer active"
+        )
+
+    if found["status"] not in ACTIVE_STATUSES:
+        raise HTTPException(
+            status_code=409, detail="The found report is no longer active"
+        )
+
+    if lost["item_date"] > found["item_date"]:
+        raise HTTPException(
+            status_code=400, detail="The loss date cannot be after the found date"
+        )
+
     return execute_rpc(
         "submit_item_claim",
         {
             "p_actor": str(user_id),
             "p_report": str(data.report_id),
-            "p_lost_report": (
-                str(data.lost_report_id) if data.lost_report_id else None
-            ),
+            "p_lost_report": str(data.lost_report_id),
             "p_message": data.message,
             "p_answers": [answer.model_dump(mode="json") for answer in data.answers],
         },
@@ -169,6 +214,25 @@ def get_claim_details(claim_id, user_id):
             continue
 
         verification.append({**question, "submitted_answer": answer["answer"]})
+
+    evaluation = {
+        "available": False,
+        "reason": "No lost report linked",
+    }
+
+    if claim.get("lost_report_id"):
+        try:
+            evaluation = evaluate_claim_pair(
+                claim["lost_report_id"],
+                claim["report_id"],
+            )
+        except Exception:
+            logger.exception("Claim evaluation failed")
+
+            evaluation = {
+                "available": False,
+                "reason": "ML evaluation temporarily unavailable",
+            }
 
     claim.pop("claimant_id", None)
 

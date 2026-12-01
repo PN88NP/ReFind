@@ -208,3 +208,59 @@ def find_matches(report_id):
     results.sort(key=lambda item: item["score"], reverse=True)
 
     return results
+
+
+def evaluate_claim_pair(lost_report_id, found_report_id):
+
+    lost = get_report(lost_report_id)
+    found = get_report(found_report_id)
+
+    if not lost or not found:
+        return {
+            "available": False,
+            "reason": "Linked reports are unavailable",
+        }
+
+    if lost["report_type"] != "lost" or found["report_type"] != "found":
+        return {
+            "available": False,
+            "reason": "Invalid report pair",
+        }
+
+    if lost["item_date"] > found["item_date"]:
+        return {
+            "available": False,
+            "reason": "Inconsistent report dates",
+        }
+
+    lost_features = get_report_features(lost)
+    found_features = get_report_features(found)
+
+    if lost_features is None or found_features is None:
+        return {
+            "available": False,
+            "reason": "ML features are not yet available",
+        }
+
+    if lost_features["location"] is None or found_features["location"] is None:
+        if lost.get("location_id") and lost["location_id"] == found.get("location_id"):
+            lost_features = {
+                **lost_features,
+                "location": (0.0, 0.0),
+            }
+
+            found_features = {
+                **found_features,
+                "location": (0.0, 0.0),
+            }
+
+    evaluation = calculate_match(lost_features, found_features)
+
+    return {
+        "available": True,
+        "score": evaluation["score"],
+        "match_level": evaluation["match_level"],
+        "evidence_coverage": evaluation["evidence_coverage"],
+        "breakdown": evaluation["breakdown"],
+        "automatic_approval": False,
+    }

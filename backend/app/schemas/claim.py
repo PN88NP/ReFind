@@ -29,7 +29,7 @@ class ClaimCreate(BaseModel):
 
     report_id: UUID
 
-    lost_report_id: UUID | None = None
+    lost_report_id: UUID
 
     message: str = Field(min_length=10, max_length=2000)
 

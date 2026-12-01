@@ -28,3 +28,8 @@ datasets/private/
 
 # System files
 .DS_Store
+
+# Development backups
+frontend-src-backup/
+*.before-claims-update
+frontend/INSTALL.txt

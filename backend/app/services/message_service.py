@@ -17,6 +17,11 @@ def require_conversation_access(claim_id, user_id):
     if not is_participant:
         raise HTTPException(status_code=404, detail="Conversation not found")
 
+    if claim["status"] not in ("approved", "completed"):
+        raise HTTPException(
+            status_code=403, detail="Chat becomes available after claim approval"
+        )
+
     return claim, report
 
 
@@ -60,7 +65,7 @@ def get_message_history(claim_id, user_id, limit=50, offset=0):
         "claim_id": str(claim_id),
         "item_title": report["title"],
         "claim_status": claim["status"],
-        "can_send": (claim["status"] in ("pending", "approved")),
+        "can_send": claim["status"] == "approved",
         "messages": messages,
         "limit": limit,
         "offset": offset,
@@ -68,6 +73,11 @@ def get_message_history(claim_id, user_id, limit=50, offset=0):
 
 
 def send_message(user_id, data):
+
+    claim, report = require_conversation_access(data.claim_id, user_id)
+
+    if claim["status"] != "approved":
+        raise HTTPException(status_code=403, detail="This conversation is read-only")
 
     return execute_rpc(
         "send_claim_message",

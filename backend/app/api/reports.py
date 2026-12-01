@@ -1,12 +1,21 @@
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+)
+from pydantic import ValidationError
 
 from app.core.database import get_database
 from app.core.security import get_current_user
 from app.schemas.report import ReportCreate
+from app.schemas.report_close import ReportClose
 from app.services.claim_service import execute_rpc
 from app.services.report_service import REPORT_FIELDS, create_report
 from app.services.storage_service import get_signed_image_url
@@ -15,6 +24,80 @@ router = APIRouter(prefix="/reports", tags=["Reports"])
 
 
 ACTIVE_STATUSES = ["open", "matched", "claim_pending"]
+
+
+# --------------------------------------------------
+# Report access permissions
+# --------------------------------------------------
+
+
+def can_view_report(database, report, user_id):
+
+    user_id = str(user_id)
+
+    # Report owner
+    if report["user_id"] == user_id:
+        return True
+
+    # Active reports are visible to authenticated users
+    if report["status"] in ACTIVE_STATUSES:
+        return True
+
+    # Administrators can access all reports
+    role_response = (
+        database.table("user_roles").select("role").eq("user_id", user_id).execute()
+    )
+
+    is_admin = bool(role_response.data and role_response.data[0]["role"] == "admin")
+
+    if is_admin:
+        return True
+
+    # Claimant accessing the linked found report
+    submitted_claims = (
+        database.table("claims")
+        .select("id")
+        .eq("report_id", report["id"])
+        .eq("claimant_id", user_id)
+        .in_("status", ["approved", "completed"])
+        .limit(1)
+        .execute()
+    )
+
+    if submitted_claims.data:
+        return True
+
+    # Finder accessing the claimant's linked lost report
+    linked_claims = (
+        database.table("claims")
+        .select("report_id")
+        .eq("lost_report_id", report["id"])
+        .in_("status", ["approved", "completed"])
+        .execute()
+    )
+
+    found_report_ids = [claim["report_id"] for claim in linked_claims.data]
+
+    if found_report_ids:
+        owned_reports = (
+            database.table("reports")
+            .select("id")
+            .in_("id", found_report_ids)
+            .eq("user_id", user_id)
+            .eq("report_type", "found")
+            .limit(1)
+            .execute()
+        )
+
+        if owned_reports.data:
+            return True
+
+    return False
+
+
+# --------------------------------------------------
+# Create a lost or found report
+# --------------------------------------------------
 
 
 @router.post("", status_code=201)
@@ -50,10 +133,22 @@ def submit_report(
     except ValidationError as error:
         raise HTTPException(
             status_code=422,
-            detail=error.errors(include_context=False, include_input=False),
+            detail=error.errors(
+                include_context=False,
+                include_input=False,
+            ),
         )
 
-    return create_report(user_id=user.id, report_data=data, upload=image)
+    return create_report(
+        user_id=user.id,
+        report_data=data,
+        upload=image,
+    )
+
+
+# --------------------------------------------------
+# Browse active reports
+# --------------------------------------------------
 
 
 @router.get("")
@@ -75,13 +170,25 @@ def list_reports(
         query = query.eq("report_type", report_type)
 
     if category:
-        query = query.eq("category", category.strip().lower())
+        query = query.eq(
+            "category",
+            category.strip().lower(),
+        )
 
     response = (
         query.order("created_at", desc=True).range(offset, offset + limit - 1).execute()
     )
 
-    return {"items": response.data, "limit": limit, "offset": offset}
+    return {
+        "items": response.data,
+        "limit": limit,
+        "offset": offset,
+    }
+
+
+# --------------------------------------------------
+# Get the current user's reports
+# --------------------------------------------------
 
 
 @router.get("/mine")
@@ -105,8 +212,16 @@ def my_reports(
     return {"items": response.data}
 
 
+# --------------------------------------------------
+# Get individual report details
+# --------------------------------------------------
+
+
 @router.get("/{report_id}")
-def report_details(report_id: UUID, user=Depends(get_current_user)):
+def report_details(
+    report_id: UUID,
+    user=Depends(get_current_user),
+):
 
     database = get_database()
 
@@ -118,40 +233,68 @@ def report_details(report_id: UUID, user=Depends(get_current_user)):
     )
 
     if not response.data:
-        raise HTTPException(status_code=404, detail="Report not found")
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found",
+        )
 
     report = response.data[0]
 
-    is_owner = report.pop("user_id") == str(user.id)
+    if not can_view_report(database, report, user.id):
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found",
+        )
 
-    if not is_owner and report["status"] not in ACTIVE_STATUSES:
-        raise HTTPException(status_code=404, detail="Report not found")
+    is_owner = report["user_id"] == str(user.id)
+
+    # Do not expose the report owner's private user ID
+    report.pop("user_id", None)
 
     report["is_owner"] = is_owner
 
     return report
 
 
+# --------------------------------------------------
+# Get report photographs
+# --------------------------------------------------
+
+
 @router.get("/{report_id}/images")
-def report_images(report_id: UUID, user=Depends(get_current_user)):
+def report_images(
+    report_id: UUID,
+    user=Depends(get_current_user),
+):
 
     database = get_database()
 
-    owner = (
+    result = (
         database.table("reports")
-        .select("id")
+        .select("id,user_id,status")
         .eq("id", str(report_id))
-        .eq("user_id", str(user.id))
         .execute()
     )
 
-    if not owner.data:
-        raise HTTPException(status_code=404, detail="Report not found")
+    if not result.data:
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found",
+        )
+
+    report = result.data[0]
+
+    if not can_view_report(database, report, user.id):
+        raise HTTPException(
+            status_code=404,
+            detail="Report not found",
+        )
 
     response = (
         database.table("report_images")
         .select("id,storage_path,is_primary")
         .eq("report_id", str(report_id))
+        .order("is_primary", desc=True)
         .execute()
     )
 
@@ -169,16 +312,35 @@ def report_images(report_id: UUID, user=Depends(get_current_user)):
     return {"images": images}
 
 
-class ReportClose(BaseModel):
-    model_config = ConfigDict(str_strip_whitespace=True)
+# --------------------------------------------------
+# Close a report
+# --------------------------------------------------
 
-    reason: str = Field(default="Closed by report owner", min_length=3, max_length=500)
 
-
-@router.patch("/{report_id}/close")
-def close_report(report_id: UUID, data: ReportClose, user=Depends(get_current_user)):
+def close_report(
+    report_id: UUID,
+    data: ReportClose,
+    user=Depends(get_current_user),
+):
 
     return execute_rpc(
         "close_item_report",
-        {"p_actor": str(user.id), "p_report": str(report_id), "p_reason": data.reason},
+        {
+            "p_actor": str(user.id),
+            "p_report": str(report_id),
+            "p_reason": data.reason,
+        },
     )
+
+
+# Explicitly resolve annotations before route registration.
+# Workaround for the current Python 3.15 / FastAPI /
+# Pydantic ForwardRef resolution issue.
+
+close_report.__annotations__ = {
+    "report_id": UUID,
+    "data": ReportClose,
+}
+
+
+router.patch("/{report_id}/close")(close_report)
