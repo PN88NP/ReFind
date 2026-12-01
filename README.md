@@ -383,6 +383,25 @@ The deployed application does not depend on a personal laptop remaining switched
 
 ReFind aims to reduce the time and effort required to recover lost belongings while creating a more organized, accessible and trustworthy campus lost and found ecosystem.
 
+## Administrator Access
+
+ReFind provides a dedicated administrator dashboard for campus authorities to manage and monitor lost and found activities.
+
+Administrators use the standard login page. Access to administrative features is determined by the assigned account role.
+
+### Administrator Features
+
+- Monitor registered users.
+- View lost and found reports.
+- Moderate inappropriate or invalid reports.
+- Monitor recovery statistics.
+- Analyse popular item categories and locations.
+- Review administrative audit logs.
+
+Administrator privileges cannot be obtained through standard student registration.
+
+Administrator demo access can be provided privately to authorized hackathon judges upon request.
+
 ## Hackathon
 
 Developed for **JioCoder Hackathon 2026**.
